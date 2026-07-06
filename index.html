@@ -189,12 +189,13 @@
 </head>
 
 <body class="light" id="a">
-    <h1 class="center">범호어</h1>
-        <div class="wrap">
+    
+    <h1 class="center"; style="font-size: 70px;">범호어</h1>
+        <div class="wrap" onclick="changeMode()">
             <div class="parent1"></div>
             <div class="parent2"></div>
             <div class="parent3"></div>
-            <button class="button left" onclick="changeMode()" id="modeButton">🌙</button>
+            <button class="button left" id="modeButton">🌙</button>
         </div>
     <div id="console"></div>
 
@@ -205,6 +206,15 @@
         const consoleBox = document.getElementById("console");
         let enterLock = false;
         let Question = null;
+        let beun = null;
+        let gaaap = null;
+
+        // 변수들을 저장하는 공간입니다.
+        // 예: 변수들["나이"] = 17;
+        let 변수들 = {};
+
+        // & 명령어를 썼을 때, 변수 이름을 잠깐 기억해 두는 공간입니다.
+        let 임시변수이름 = null;
 
         function changeMode() {
             let btn = document.getElementById("modeButton");
@@ -271,15 +281,134 @@
         function calc(input) {
             let cleanInput = input.replace(/\s/g, "");
 
-            let tokens = cleanInput.match(/구십구|구십팔|구십칠|구십육|구십오|구십사|구십삼|구십이|구십일|구십|팔십구|팔십팔|팔십칠|팔십육|팔십오|팔십사|팔십삼|팔십이|팔십일|팔십|칠십구|칠십팔|칠십칠|칠십육|칠십오|칠십사|칠십삼|칠십이|칠십일|칠십|육십구|육십팔|육십칠|육십육|육십오|육십사|육십삼|육십이|육십일|육십|오십구|오십팔|오십칠|오십육|오십오|오십사|오십삼|오십이|오십일|오십|사십구|사십팔|사십칠|사십육|사십오|사십사|사십삼|사십이|사십일|사십|삼십구|삼십팔|삼십칠|삼십육|삼십오|삼십사|삼십삼|삼십이|삼십일|삼십|이십구|이십팔|이십칠|이십육|이십오|이십사|이십삼|이십이|이십일|이십|십구|십팔|십칠|십육|십오|십사|십삼|십이|십일|십|백|영|일|이|삼|사|오|육|칠|팔|구|더하기|빼기|곱하기|나누기|\(|\)/g);
+            // 계산식에서 쓸 수 있는 연산자입니다.
+            let 연산자목록 = ["더하기", "빼기", "곱하기", "나누기"];
 
-            let pos = 0;
+            // 한글 숫자 토큰을 자동으로 만듭니다.
+            // 예: 구십구, 구십팔, ..., 십일, 십, 영, 일, 이 ...
+            function 한글숫자토큰만들기() {
+                let 숫자글자 = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+                let tokens = ["백"];
 
-            if (!tokens) {
-                throw new Error("계산식이 아님");
+                for (let 십의자리 = 9; 십의자리 >= 1; 십의자리--) {
+                    for (let 일의자리 = 9; 일의자리 >= 0; 일의자리--) {
+                        let token = "";
+
+                        if (십의자리 === 1) {
+                            token = "십";
+                        } else {
+                            token = 숫자글자[십의자리] + "십";
+                        }
+
+                        if (일의자리 !== 0) {
+                            token += 숫자글자[일의자리];
+                        }
+
+                        tokens.push(token);
+                    }
+                }
+
+                for (let i = 0; i < 숫자글자.length; i++) {
+                    tokens.push(숫자글자[i]);
+                }
+
+                // 긴 숫자를 먼저 확인해야 합니다.
+                // 예: "십칠"을 "십" + "칠"로 잘못 나누면 안 됩니다.
+                tokens.sort(function(a, b) {
+                    return b.length - a.length;
+                });
+
+                return tokens;
             }
 
-            if (tokens.join("") !== cleanInput) {
+            function 토큰만들기() {
+                let tokens = [];
+                let pos = 0;
+                let 한글숫자토큰 = 한글숫자토큰만들기();
+
+                // 변수 이름도 긴 것부터 먼저 확인합니다.
+                // 예: "박범호점수"와 "박범호"가 둘 다 있으면 긴 이름을 먼저 잡아야 합니다.
+                let 변수이름목록 = Object.keys(변수들).sort(function(a, b) {
+                    return b.length - a.length;
+                });
+
+                while (pos < cleanInput.length) {
+                    let matched = false;
+
+                    // 괄호 처리
+                    if (cleanInput[pos] === "(" || cleanInput[pos] === ")") {
+                        tokens.push({ type: "paren", value: cleanInput[pos] });
+                        pos++;
+                        continue;
+                    }
+
+                    // 연산자 처리
+                    for (let i = 0; i < 연산자목록.length; i++) {
+                        let op = 연산자목록[i];
+
+                        if (cleanInput.startsWith(op, pos)) {
+                            tokens.push({ type: "op", value: op });
+                            pos += op.length;
+                            matched = true;
+                            break;
+                        }
+                    }
+
+                    if (matched) continue;
+
+                    // 17, 95 같은 일반 숫자 처리
+                    let 숫자매치 = cleanInput.slice(pos).match(/^\d+(\.\d+)?/);
+
+                    if (숫자매치) {
+                        tokens.push({ type: "number", value: Number(숫자매치[0]) });
+                        pos += 숫자매치[0].length;
+                        continue;
+                    }
+
+                    // 변수 이름 처리
+                    for (let i = 0; i < 변수이름목록.length; i++) {
+                        let name = 변수이름목록[i];
+
+                        if (name !== "" && cleanInput.startsWith(name, pos)) {
+                            let value = 변수들[name];
+
+                            if (isNaN(Number(value))) {
+                                throw new Error("숫자가 아닌 변수는 계산할 수 없음");
+                            }
+
+                            tokens.push({ type: "number", value: Number(value) });
+                            pos += name.length;
+                            matched = true;
+                            break;
+                        }
+                    }
+
+                    if (matched) continue;
+
+                    // 일, 십칠, 구십오 같은 한글 숫자 처리
+                    for (let i = 0; i < 한글숫자토큰.length; i++) {
+                        let numText = 한글숫자토큰[i];
+
+                        if (cleanInput.startsWith(numText, pos)) {
+                            tokens.push({ type: "number", value: 한글숫자바꾸기(numText) });
+                            pos += numText.length;
+                            matched = true;
+                            break;
+                        }
+                    }
+
+                    if (matched) continue;
+
+                    throw new Error("계산식이 아님");
+                }
+
+                return tokens;
+            }
+
+            let tokens = 토큰만들기();
+            let pos = 0;
+
+            if (tokens.length === 0) {
                 throw new Error("계산식이 아님");
             }
 
@@ -294,24 +423,33 @@
             function parseNumber() {
                 let token = next();
 
-                if (token === "(") {
+                if (!token) {
+                    throw new Error("숫자 오류");
+                }
+
+                if (token.type === "paren" && token.value === "(") {
                     let value = parseExpression();
 
-                    if (next() !== ")") {
+                    let close = next();
+                    if (!close || close.type !== "paren" || close.value !== ")") {
                         throw new Error("괄호 오류");
                     }
 
                     return value;
                 }
 
-                return 한글숫자바꾸기(token);
+                if (token.type === "number") {
+                    return token.value;
+                }
+
+                throw new Error("숫자 오류");
             }
 
             function parseMultiply() {
                 let value = parseNumber();
 
-                while (peek() === "곱하기" || peek() === "나누기") {
-                    let op = next();
+                while (peek() && peek().type === "op" && (peek().value === "곱하기" || peek().value === "나누기")) {
+                    let op = next().value;
                     let right = parseNumber();
 
                     if (op === "곱하기") {
@@ -329,8 +467,8 @@
             function parseExpression() {
                 let value = parseMultiply();
 
-                while (peek() === "더하기" || peek() === "빼기") {
-                    let op = next();
+                while (peek() && peek().type === "op" && (peek().value === "더하기" || peek().value === "빼기")) {
+                    let op = next().value;
                     let right = parseMultiply();
 
                     if (op === "더하기") {
@@ -354,7 +492,7 @@
             return result;
         }
 
-        function 정세윤() {
+        function 정세윤() { // 무작위 난수로 인덱스를 지정하여 무작위의 아재개그를 출력해주는 함수
             let A_jae = [
                 "소가 웃으면 우하하", "딸기가 직장을 잃으면 딸기시럽", "왕이 넘어지면 킹콩", "세상에서 가장 뜨거운 바다는 열바다", "가장 차가운 바다는 썰렁해",
                 "곰이 사과를 먹으면 곰표 사과", "바나나가 웃으면 바나나킥", "자동차가 놀라면 카놀라유", "신발이 화나면 신발끈", "오리가 얼면 언덕",
@@ -380,6 +518,143 @@
 
             let num = Math.floor(Math.random() * A_jae.length);
             printOutput(A_jae[num]);
+        }
+
+
+        function 값해석하기(text) { // 값의 자료형을 결정하는 함수
+            let value = text.trim();
+
+            // 이미 저장된 변수 이름이면 그 변수 값을 꺼냅니다.
+            if (value in 변수들) {
+                return 변수들[value];
+            }
+
+            // 17 같은 숫자 문자열이면 숫자로 바꿉니다.
+            if (value !== "" && !isNaN(Number(value))) {
+                return Number(value);
+            }
+
+            // 일더하기이, 구십오 같은 범호어 계산식이면 계산 결과로 바꿉니다.
+            try {
+                return calc(value);
+            } catch (error) {
+                // 계산식도 아니고 숫자도 아니면 그냥 문자로 취급합니다.
+                return value;
+            }
+        }
+
+        function 조건비교하기(left, op, right) {
+            let 왼쪽값 = 값해석하기(left);
+            let 오른쪽값 = 값해석하기(right);
+            if (op === "박범호못생김" || "박범호 못생김") return false;
+            if (op === "박범호잘생김" || "박범호 잘생김") return true;
+            if (op === "==") return 왼쪽값 == 오른쪽값;
+            if (op === "!=") return 왼쪽값 != 오른쪽값;
+            if (op === ">=") return Number(왼쪽값) >= Number(오른쪽값);
+            if (op === "<=") return Number(왼쪽값) <= Number(오른쪽값);
+            if (op === ">") return Number(왼쪽값) > Number(오른쪽값);
+            if (op === "<") return Number(왼쪽값) < Number(오른쪽값);
+
+            return false;
+        }
+
+        function if문실행하기(command) {
+            // 사용 예시: 만약 나이 == 17 이면 범호
+            // 사용 예시: 만약 점수 >= 구십 이면 합격
+            let 나눈것 = command.split("이면");
+            나눈것 = command.split("라면");
+
+            if (나눈것.length < 2) {
+                printOutput("if문 형식 오류: 만약 조건 이면 명령어");
+                return true;
+            }
+
+            let 조건부분 = 나눈것[0].replace("만약", "").trim();
+            let 실행부분 = 나눈것.slice(1).join("이면").trim();
+
+            let 연산자목록 = [">=", "<=", "==", "!=", ">", "<","박범호잘생김","박범호못생김","박범호 잘생김","박범호 못생김"];
+            let 찾은연산자 = null;
+
+            for (let i = 0; i < 연산자목록.length; i++) {
+                if (조건부분.includes(연산자목록[i])) {
+                    찾은연산자 = 연산자목록[i];
+                    break;
+                }
+            }
+
+            if (찾은연산자 === null) {
+                printOutput("if문 조건에는 ==, !=, >, <, >=, <= 중 하나가 필요합니다.");
+                return true;
+            }
+
+            let 비교대상 = 조건부분.split(찾은연산자);
+
+            if (비교대상.length !== 2) {
+                printOutput("if문 조건 형식 오류입니다.");
+                return true;
+            }
+
+            let 왼쪽 = 비교대상[0].trim();
+            let 오른쪽 = 비교대상[1].trim();
+
+            if (조건비교하기(왼쪽, 찾은연산자, 오른쪽)) {
+                printOutput("조건 결과: 참");
+                executeCommand(실행부분, true);
+            } else {
+                printOutput("조건 결과: 거짓");
+            }
+
+            return true;
+        }
+
+
+        function 변수연산후저장하기(command) {
+            // 사용 예시: 범호빼기일
+            // 뜻: 범호 변수의 현재 값에서 1을 뺀 뒤, 결과를 다시 범호에 저장합니다.
+            let cleanCommand = command.replace(/\s/g, "");
+            let 연산자목록 = ["더하기", "빼기", "곱하기", "나누기"];
+
+            // 변수 이름이 겹칠 수 있으므로 긴 변수 이름부터 먼저 확인합니다.
+            // 예: "범호"와 "범호점수"가 둘 다 있으면 "범호점수"를 먼저 잡아야 합니다.
+            let 변수이름목록 = Object.keys(변수들).sort(function(a, b) {
+                return b.length - a.length;
+            });
+
+            for (let i = 0; i < 변수이름목록.length; i++) {
+                let name = 변수이름목록[i];
+
+                if (name === "") continue;
+
+                if (cleanCommand.startsWith(name)) {
+                    let 남은부분 = cleanCommand.slice(name.length);
+                    let 연산자로시작함 = false;
+
+                    for (let j = 0; j < 연산자목록.length; j++) {
+                        if (남은부분.startsWith(연산자목록[j])) {
+                            연산자로시작함 = true;
+                            break;
+                        }
+                    }
+
+                    // 변수 이름만 입력한 경우는 여기서 저장하지 않습니다.
+                    // 예: "범호"는 단순 출력, "범호빼기일"은 계산 후 저장입니다.
+                    if (연산자로시작함 === false) {
+                        return false;
+                    }
+
+                    try {
+                        let result = calc(cleanCommand);
+                        변수들[name] = result;
+                        printOutput("계산 및 저장 결과: " + name + " = " + result);
+                    } catch (error) {
+                        printOutput("변수 계산 오류: " + error.message);
+                    }
+
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         function executeCommand(command, isMultiLine = false) {
@@ -418,7 +693,27 @@
 
                 return true;
             }
-            else if (command === "황소윤") printOutput("진짜 말도 안되게 예쁘다.")
+            if (Question === "변수 이름 저장") {
+                if (command === "") {
+                    printOutput("변수 이름은 비워 둘 수 없습니다.");
+                    Question = null;
+                    return true;
+                }
+
+                임시변수이름 = command;
+                printOutput("변수 값을 알려주세요");
+                Question = "변수 값 저장";
+                return true;
+            }
+
+            if (Question === "변수 값 저장") {
+                변수들[임시변수이름] = 값해석하기(command);
+                printOutput("변수 저장 완료: " + 임시변수이름 + " = " + 변수들[임시변수이름]);
+                임시변수이름 = null;
+                Question = null;
+                return true;
+            }
+            else if (command === "황소윤") printOutput("현재어 >>> 지구 대표 귀요미(오피셜)"); // 오피셜
             else if (command === "조은빛") printOutput("김도윤");
             else if (command === "김도윤") printOutput("조은빛");
             else if (command === "여윤우") printOutput("전라도");
@@ -433,28 +728,85 @@
                 let date = new Date()
                 printOutput(date);
             }
+            else if (command === "명령어 모음") {
+                printOutput("범호");
+                printOutput("라도");
+                printOutput("박지혜쌤");
+                printOutput("사용지침");
+                printOutput("반복");
+                printOutput("이현재");
+                printOutput("현재");
+                printOutput("집 가고 싶다");
+                printOutput("정세윤");
+                printOutput("김현우");
+                printOutput(";;");
+                printOutput("조은빛");
+                printOutput("김도윤");
+                printOutput("여윤우");
+                printOutput("전라도");
+                printOutput("황소윤");
+                printOutput("지우기");
+                printOutput("차원우");
+                printOutput("이하원");
+                printOutput("한글숫자 연산기호 한글숫자");
+                printOutput("& : 변수를 저장합니다.");
+                printOutput("변수목록 : 저장된 변수를 보여줍니다.");
+                printOutput("만약 변수 == 값 이면 명령어");
+                printOutput("변수빼기일 : 변수 값을 계산한 뒤 다시 저장합니다.");
+
+            }
             else if (command === "범호") {
                 printOutput("안녕하세요. 범호어 출력창입니다.");
             }
             else if (command === "라도") {
                 printOutput("여러분 그거 아시나요? 전라도에서는 교회를 교에라고 발음 한답니다!!!");
             }
+            else if (command === "&") {
+                printOutput("변수이름을 알려주세요");
+                Question = "변수 이름 저장";
+                return true;
+            }
+            else if (command === "변수목록") {
+                let names = Object.keys(변수들);
+
+                if (names.length === 0) {
+                    printOutput("저장된 변수가 없습니다.");
+                } else {
+                    for (let i = 0; i < names.length; i++) {
+                        printOutput(names[i] + " = " + 변수들[names[i]]);
+                    }
+                }
+            }
+            else if (command.startsWith("만약 ")) {
+                if문실행하기(command);
+            }
+            else if (변수연산후저장하기(command)) {
+                // 변수로 시작하는 계산식이면 결과를 다시 그 변수에 저장합니다.
+            }
+            else if (command in 변수들) {
+                printOutput(변수들[command]);
+            }
             else if (command === "박지혜쌤") {
                 printOutput("최고!!!!!!");
             }
             else if (command === "사용 지침" || command === "사용지침") {
-                printOutput("_______범호어 사용방법_______");
+                printOutput("___________범호어 사용방법___________");
                 printOutput("문자를 그냥 입력하면 그 문자가 출력됩니다.");
-                printOutput("특정 문자를 입력하면 이스터애그가 발생합니다.");
                 printOutput("이 언어는 우리말로 만들어 졌습니다.");
                 printOutput("계산 또한 한글로 그냥 입력하면 된답니다.");
                 printOutput("여러 줄을 실행하려면 '여러줄 쓰기'를 입력하세요.");
+                printOutput("변수를 만들려면 & 를 입력하세요.");
+                printOutput("if문은 '만약 나이 == 17 이면 범호'처럼 쓰면 됩니다.");
+                printOutput("변수 값을 바꾸는 계산은 '나이빼기일'처럼 씁니다.");
             }
             else if (command === "반복") {
                 printOutput("몇 번 반복할까요?");
                 banbok = 0;
                 Question = "반복횟수";
                 return true;
+            }
+            else if (command === "임제민") {
+                printOutput("");
             }
             else if (command === "이현재") {
                 printOutput("그는 누구인가");
@@ -470,7 +822,7 @@
                 printOutput("핑거스냅 하나로 지구를 없애거나 시간을 되돌릴 수 있고, 지구에 외계인이 없는 이유도 그가 모두 잡았기 때문이라고 한다.");
                 printOutput("그는 코딩계의 신이자 운동계의 신이며, 동시에 2인자 이하원을 가르친 스승이기도 하다.");
                 printOutput("이현재라는 이름은 단순한 인간의 이름이 아니라, 모든 전설과 업적을 품은 하나의 상징이다.");
-                printOutput("그가 남긴 업적은 셀 수도 없이 많으며, 지금도 수많은 분야에서 전설로 남아 있다, 등등...");
+                printOutput("그가 남긴 업적은 셀 수도 없이 많으며, 지금도 수많은 분야에서 전설로 남아 있다.");
             }
             else if (command === "집 가고 싶다") {
                 printOutput("나도");
@@ -490,9 +842,6 @@
                 let choo
                 printOutput("뭘 출력 할까요?")
                 Question = "출력질문"
-            }
-            else if (command === "+") {
-                let abc = []
             }
             else if (command !== "") {
                 try {
@@ -558,7 +907,7 @@
 
             const textarea = document.createElement("textarea");
             textarea.className = "multiTextarea";
-            textarea.placeholder = "여기에 여러 줄을 입력하세요.\n예:\n범호\n일더하기이\n정세윤\n사곱하기오";
+            textarea.placeholder = "여기에 여러 줄을 입력하세요.\n예:\n&\n나이\n17\n만약 나이 == 17 이면 범호\n일더하기이\n정세윤";
 
             const runButton = document.createElement("button");
             runButton.className = "runButton";
